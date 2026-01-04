@@ -1,0 +1,79 @@
+CACHE_PROGRAM_SLC:
+- Cache_Program_SLC
+CACHE_READ:
+- Read_Cache_Random_CSB
+- Read_Cache_Random_LSB
+- Read_Cache_Random_MSB
+CACHE_READ_END:
+- Read_Cache_End
+COPYBACK_PROGRAM_SLC:
+- Copyback_Program_SLC
+COPYBACK_READ:
+- Copyback_Read_CSB
+- Copyback_Read_LSB
+- Copyback_Read_MSB
+- Copyback_Read_SLC
+DOUT:
+- Enhanced_Random_Data_Output_Primary
+DOUT4K:
+- Enhanced_Random_Data_Output_4K_Secondary
+ERASE:
+- Block_Erase_SLC
+- Block_Erase_TLC
+ERASE_RESUME:
+- Erase_Resume
+ERASE_SUSPEND:
+- Erase_Suspend_Reset
+ONESHOT_CACHE_PROGRAM:
+- Cache_Program_MSB
+ONESHOT_COPYBACK_PROGRAM_CSB:
+- One_Shot_Copyback_Program_CSB
+ONESHOT_COPYBACK_PROGRAM_EXEC_MSB:
+- One_Shot_Copyback_Program_Execution_MSB
+ONESHOT_COPYBACK_PROGRAM_LSB:
+- One_Shot_Copyback_Program_LSB
+ONESHOT_PROGRAM_CSB:
+- One_Shot_PGM_CSB
+ONESHOT_PROGRAM_LSB:
+- One_Shot_PGM_LSB
+ONESHOT_PROGRAM_MSB:
+- One_Shot_PGM_MSB
+ONESHOT_PROGRAM_MSB_23H:
+- One_Shot_PGM_MSB_23h
+PLANE_CACHE_READ:
+- Plane_Level_Cache_Read_CSB
+- Plane_Level_Cache_Read_LSB
+- Plane_Level_Cache_Read_MSB
+- Plane_Level_Cache_Read_SLC
+PLANE_CACHE_READ_END:
+- Plane_Level_Cache_Read_End
+PLANE_READ:
+- Plane_Level_Page_Read_CSB
+- Plane_Level_Page_Read_LSB
+- Plane_Level_Page_Read_MSB
+- Plane_Level_Page_Read_SLC
+PLANE_READ4K:
+- Plane_Level_4KB_Page_Read_CSB
+- Plane_Level_4KB_Page_Read_LSB
+- Plane_Level_4KB_Page_Read_MSB
+- Plane_Level_4KB_Page_Read_SLC
+PROGRAM_RESUME:
+- Program_Resume
+PROGRAM_SLC:
+- Page_Program_SLC
+PROGRAM_SUSPEND:
+- Program_Suspend_Reset
+READ:
+- Read_CSB
+- Read_LSB
+- Read_MSB
+- Read_SLC
+READ4K:
+- 4KB_Page_Read_confirm_CSB
+- 4KB_Page_Read_confirm_LSB
+- 4KB_Page_Read_confirm_MSB
+- 4KB_Page_Read_confirm_SLC
+RESET:
+- Synchronous_Reset
+SR_ADD:
+- Read_Status_Enhanced_7Ch

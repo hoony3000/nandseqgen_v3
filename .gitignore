@@ -1,0 +1,35 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[codz]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+bin/
+build/
+include/
+lib/
+Lib/
+lib64/
+lib64
+share/
+Scripts/
+var/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Environments
+.venv
+pyvenv.cfg
+.vscode/
+
+# File system
+.DS_STORE
+.tmp_fn
+
+# Temporal outputs
+INPUT.md
+THOUGHTS.md

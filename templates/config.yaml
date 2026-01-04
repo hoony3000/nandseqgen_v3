@@ -1,0 +1,5176 @@
+# op_specs.yaml
+
+topology:
+  dies: 1
+  planes: 4
+  blocks_per_die: 4
+  pages_per_block: 2564
+
+celltypes:
+  - NONE
+  - FWSLC
+  - SLC
+  - AESLC
+  - A0SLC
+  - ACSLC
+  - TLC
+
+policies:
+  admission_window: 0.5
+  queue_refill_period_us: 100.0
+  topN: 4
+  epsilon_greedy: 0.0
+  maxplanes: 4
+  maxloop_seq: 4
+  maxtry_candidate: 4
+  sequence_gap: 1.0
+  split_dout_per_plane: true
+
+# Feature flags (safe defaults)
+features:
+  # Use ResourceManager.virtual END key fallback when op_state is None on QUEUE_REFILL
+  phase_key_rm_fallback: false
+  # Normalize reserved-time phase key for instant reservations
+  phase_key_used_reserved_time: true
+  # Use uniform (or name_weights) sampling for subsequent op_name selection in sequences
+  # If false, fall back to legacy first-match selection
+  uniform_subseq_sampling: true
+  # Enable chaining of leftover CORE_BUSY immediately after *_RESUME
+  suspend_resume_chain_enabled: true
+  # Build operation_timeline from state timeline cuts for ERASE/PROGRAM families
+  operation_timeline_effective: true
+  # Export op_state_timeline only for segments within the current run window
+  op_state_timeline_per_run: true
+  # Skip reservation/commit and event emission when first proposed op is 'Delay'
+  skip_delay_in_proposal: true
+  # Drain pending OP_END events after run_until boundary when enabled (auto-controlled via CLI)
+  drain_op_end_on_exit: true
+
+program_base_whitelist:
+  - PROGRAM_SLC
+  - CACHE_PROGRAM_SLC
+  - COPYBACK_PROGRAM_SLC
+  - ONESHOT_PROGRAM_MSB_23H
+  - ONESHOT_PROGRAM_EXEC_MSB
+  - ONESHOT_CACHE_PROGRAM
+  - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+
+bootstrap:
+  enabled: false
+  thresholds:
+    # Advance to PROGRAM stage after this many unique (die,block) erases
+    erase_volume: 100
+    # Advance to READ stage after this many unique (die,block) programs
+    program_volume: 100
+    # Complete bootstrap when read coverage across blocks reaches this fraction
+    read_coverage: 0.10
+  minimums:
+    # Minimum number of unique (die,block) reads required alongside coverage
+    read_volume: 100
+  # Optional weighting when sampling during bootstrap stages (not enforced by code yet)
+  celltype_weights:
+    SLC: 0.2
+    TLC: 0.8
+
+op_bases:
+  NOP:
+    scope: "DIE_WIDE"
+    affect_state: false
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  ETC:
+    scope: "DIE_WIDE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  ERASE:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  DSL_VTH_CHECK:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  PROGRAM_SLC:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ALLWL_PROGRAM:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  CACHE_PROGRAM_SLC:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    sequence: 
+      probs:
+        - NONE: 0.0
+        - CACHE_PROGRAM_SLC.SEQ: 1.0
+      inherit:
+        - CACHE_PROGRAM_SLC.SEQ: ['inc_page']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATAIN:
+        bus: false
+        duration: 8.0
+  ONESHOT_PROGRAM_LSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - ONESHOT_PROGRAM_CSB.SEQ: 1.0
+        - ONESHOT_PROGRAM_CSB_CACHE.SEQ: 0.0
+      inherit:
+        - ONESHOT_PROGRAM_CSB.SEQ: ['same_page']
+        - ONESHOT_PROGRAM_CSB_CACHE.SEQ: ['same_page']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_PROGRAM_CSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_PROGRAM_MSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_PROGRAM_MSB_23H:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_PROGRAM_EXEC_MSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_CACHE_PROGRAM:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_IN:
+        bus: false
+        duration: 8.0
+  TRANSFER_TO_CACHE_LSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  TRANSFER_TO_CACHE_CSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  TRANSFER_TO_CACHE_MSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  READ:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT: 1.0
+        - CACHE_READ.SEQ: 0.0
+      inherit:
+        - DOUT: ['same_page', 'multi', 'same_celltype']
+        - CACHE_READ.SEQ: ['same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  RECOVERY_RD:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT: 1.0
+        - CACHE_READ.SEQ: 0.0
+      inherit:
+        - DOUT: ['same_page', 'multi', 'same_celltype']
+        - CACHE_READ.SEQ: ['same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  READ4K:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT4K: 1
+      inherit:
+        - DOUT4K: ['same_page', 'multi', 'same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  CACHE_READ:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  CACHE_READ_END:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  PLANE_READ:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT: 1.0
+        - CACHE_READ.SEQ: 0.0
+      inherit:
+        - DOUT: ['same_page', 'multi', 'same_celltype']
+        - CACHE_READ.SEQ: ['same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  PLANE_READ4K:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT4K: 1
+      inherit:
+        - DOUT4K: ['same_page', 'multi', 'same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  PLANE_CACHE_READ:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  PLANE_CACHE_READ_END:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  COPYBACK_READ:
+    scope: "PLANE_SET"
+    affect_state: true
+    instant_resv: false
+    sequence:
+      probs:
+        - DOUT: 0.9
+        - COPYBACK_PROGRAM_SLC.SEQ: 0.05
+        - ONESHOT_COPYBACK_PROGRAM_LSB.SEQ: 0.05
+      inherit:
+        - DOUT: ['same_page', 'multi', 'same_celltype']
+        - COPYBACK_PROGRAM_SLC.SEQ: ['same_celltype']
+        - ONESHOT_COPYBACK_PROGRAM_LSB.SEQ: ['same_celltype']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+      - DATA_OUT:
+        bus: false
+        duration: 2.0
+  COPYBACK_PROGRAM_SLC:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_COPYBACK_PROGRAM_LSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_COPYBACK_PROGRAM_CSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_COPYBACK_PROGRAM_MSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ONESHOT_COPYBACK_PROGRAM_EXEC_MSB:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  DOUT:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  DOUT4K:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  DATAIN:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  SR:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  SR_ADD:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  CAMREAD:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  CAMREAD_LUN:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ERASE_SUSPEND:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  ERASE_RESUME:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  PROGRAM_SUSPEND:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: true
+    sequence:
+      probs:
+        - NONE: 1.00
+        - RECOVERY_RD.SEQ: 0.0
+      inherit:
+        - RECOVERY_RD.SEQ: ['same_page_from_program_suspend']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  PROGRAM_RESUME:
+    scope: "DIE_WIDE"
+    affect_state: true
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+      - CORE_BUSY:
+        bus: false
+        duration: 8.0
+  TRAINING:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  READID:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  SETPARA:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    sequence:
+      probs:
+        - NONE: 0.9
+        - GETPARA: 0.1
+      inherit:
+        - GETPARA: ['same_reg']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  GETPARA:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  PLANE_SETPARA:
+    scope: "PLANE_SET"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  SETFEATURE:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    sequence:
+      probs:
+        - NONE: 0.9
+        - GETFEATURE: 0.1
+      inherit:
+        - GETFEATURE: ['same_reg']
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  GETFEATURE:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  SETFEATURE_LUN:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    sequence:
+      probs:
+        - NONE: 0.9
+        - GETFEATURE_LUN: 0.1
+      inherit:
+        - GETFEATURE_LUN: ['same_reg']  
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  GETFEATURE_LUN:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  RESET:
+    scope: "NONE"
+    affect_state: true
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  RESET_LUN:
+    scope: "NONE"
+    affect_state: true
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  TEMPSENSOR:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  ZQCAL:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: true
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  ODTDISABLE:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+  ODTENABLE:
+    scope: "NONE"
+    affect_state: false
+    instant_resv: false
+    states:
+      - ISSUE:
+        bus: true
+        duration: 0.4
+
+payload_by_op_base:
+  NOP: []
+  ETC: [die]
+  ERASE: [die,plane,block,page,celltype]
+  DSL_VTH_CHECK: [die,plane,block,page,celltype]
+  PROGRAM_SLC: [die,plane,block,page,celltype]
+  ALLWL_PROGRAM: [die,plane,block,page,celltype]
+  CACHE_PROGRAM_SLC: [die,plane,block,page,celltype]
+  ONESHOT_PROGRAM_LSB: [die,plane,block,page,celltype]
+  ONESHOT_PROGRAM_CSB: [die,plane,block,page,celltype]
+  ONESHOT_PROGRAM_MSB: [die,plane,block,page,celltype]
+  ONESHOT_PROGRAM_MSB_23H: [die,plane,block,page,celltype]
+  ONESHOT_PROGRAM_EXEC_MSB: [die,plane,block,page,celltype]
+  ONESHOT_CACHE_PROGRAM: [die,plane,block,page,celltype]
+  TRANSFER_TO_CACHE_LSB: [die]
+  TRANSFER_TO_CACHE_CSB: [die]
+  TRANSFER_TO_CACHE_MSB: [die]
+  READ: [die,plane,block,page,celltype]
+  RECOVERY_RD: [die,plane,block,page,celltype]
+  READ4K: [die,plane,block,page,celltype]
+  CACHE_READ: [die,plane,block,page,celltype]
+  CACHE_READ_END: [die,plane,block,page,celltype]
+  PLANE_READ: [die,plane,block,page,celltype]
+  PLANE_READ4K: [die,plane,block,page,celltype]
+  PLANE_CACHE_READ: [die,plane,block,page,celltype]
+  PLANE_CACHE_READ_END: [die,plane,block,page,celltype]
+  COPYBACK_READ: [die,plane,block,page,celltype]
+  COPYBACK_PROGRAM_SLC: [die,plane,block,page,celltype]
+  ONESHOT_COPYBACK_PROGRAM_LSB: [die,plane,block,page,celltype]
+  ONESHOT_COPYBACK_PROGRAM_CSB: [die,plane,block,page,celltype]
+  ONESHOT_COPYBACK_PROGRAM_MSB: [die,plane,block,page,celltype]
+  ONESHOT_COPYBACK_PROGRAM_EXEC_MSB: [die,plane,block,page,celltype]
+  DOUT: [die,plane,block,page,celltype]
+  DOUT4K: [die,plane,block,page,celltype]
+  DATAIN: [die,plane,block,page,celltype]
+  SR: [die,exp_val]
+  SR_ADD: [die,plane,exp_val]
+  CAMREAD: []
+  CAMREAD_LUN: [die]
+  ERASE_SUSPEND: [die]
+  ERASE_RESUME: [die]
+  PROGRAM_SUSPEND: [die]
+  PROGRAM_RESUME: [die]
+  TRAINING: [die]
+  READID: [die]
+  SETPARA: [die]
+  GETPARA: [die]
+  PLANE_SETPARA: [die,plane]
+  SETFEATURE: [die]
+  GETFEATURE: [die]
+  SETFEATURE_LUN: [die]
+  GETFEATURE_LUN: [die]
+  RESET: [die]
+  RESET_LUN: [die]
+  TEMPSENSOR: [die]
+  ZQCAL: [die]
+  ODTDISABLE: [die]
+  ODTENABLE: [die]
+
+
+exclusion_groups:
+  on_busy:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_camread:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    - SR
+    - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    - RESET
+    - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_dout:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_cache_dout:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_plane_cache_dout:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_read: []
+    # - ETC
+    # - NOP
+    # - ERASE
+    # - PROGRAM_SLC
+    # - ALLWL_PROGRAM
+    # - CACHE_PROGRAM_SLC
+    # - ONESHOT_PROGRAM_LSB
+    # - ONESHOT_PROGRAM_CSB
+    # - ONESHOT_PROGRAM_MSB
+    # - ONESHOT_PROGRAM_MSB_23H
+    # - ONESHOT_PROGRAM_EXEC_MSB
+    # - ONESHOT_CACHE_PROGRAM
+    # - READ
+    # - RECOVERY_RD
+    # - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    # - PLANE_READ
+    # - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    # - DATAIN
+    # - SR
+    # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    # - ERASE_SUSPEND
+    # - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    # - SETFEATURE
+    # - GETFEATURE
+    # - SETFEATURE_LUN
+    # - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    # - ODTDISABLE
+    # - ODTENABLE
+  after_copyback_read:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_oneshot_copyback_program_lsb:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_oneshot_copyback_program_csb:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_oneshot_copyback_program_msb:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_cache_read:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_plane_cache_read:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_cache_program_datain:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    # - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_cache_program:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    # - PROGRAM_SLC
+    # - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_oneshot_cache_program_datain:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    # - ONESHOT_PROGRAM_LSB
+    # - ONESHOT_PROGRAM_CSB
+    # - ONESHOT_PROGRAM_MSB
+    # - ONESHOT_PROGRAM_MSB_23H
+    # - ONESHOT_PROGRAM_EXEC_MSB
+    # - ONESHOT_CACHE_PROGRAM
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_oneshot_cache_program:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    # - ONESHOT_PROGRAM_LSB
+    # - ONESHOT_PROGRAM_CSB
+    # - ONESHOT_PROGRAM_MSB
+    # - ONESHOT_PROGRAM_MSB_23H
+    # - ONESHOT_PROGRAM_EXEC_MSB
+    # - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  after_oneshot_program_lsb: []
+    # - ETC
+    # - NOP
+    # - ERASE
+    # - DSL_VTH_CHECK
+    # - PROGRAM_SLC
+    # - ALLWL_PROGRAM
+    # - CACHE_PROGRAM_SLC
+    # # - ONESHOT_PROGRAM_LSB
+    # # - ONESHOT_PROGRAM_CSB
+    # # - ONESHOT_PROGRAM_MSB
+    # # - ONESHOT_PROGRAM_MSB_23H
+    # # - ONESHOT_PROGRAM_EXEC_MSB
+    # # - ONESHOT_CACHE_PROGRAM
+    # # - TRANSFER_TO_CACHE_LSB
+    # # - TRANSFER_TO_CACHE_CSB
+    # # - TRANSFER_TO_CACHE_MSB
+    # # - READ
+    # # - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    # # - PLANE_READ
+    # # - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    # - DOUT4K
+    # - DATAIN
+    # # - SR
+    # # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    # - ERASE_SUSPEND
+    # - ERASE_RESUME
+    # # - PROGRAM_SUSPEND
+    # # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    # - SETFEATURE
+    # - GETFEATURE
+    # - SETFEATURE_LUN
+    # - GETFEATURE_LUN
+    # # - RESET
+    # # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    # - ODTDISABLE
+    # - ODTENABLE
+  after_oneshot_program_csb: []
+    # - ETC
+    # - NOP
+    # - ERASE
+    # - DSL_VTH_CHECK
+    # - PROGRAM_SLC
+    # - ALLWL_PROGRAM
+    # - CACHE_PROGRAM_SLC
+    # # - ONESHOT_PROGRAM_LSB
+    # # - ONESHOT_PROGRAM_CSB
+    # # - ONESHOT_PROGRAM_MSB
+    # # - ONESHOT_PROGRAM_MSB_23H
+    # # - ONESHOT_PROGRAM_EXEC_MSB
+    # # - ONESHOT_CACHE_PROGRAM
+    # # - TRANSFER_TO_CACHE_LSB
+    # # - TRANSFER_TO_CACHE_CSB
+    # # - TRANSFER_TO_CACHE_MSB
+    # # - READ
+    # # - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    # # - PLANE_READ
+    # # - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    # - DOUT4K
+    # - DATAIN
+    # # - SR
+    # # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    # - ERASE_SUSPEND
+    # - ERASE_RESUME
+    # # - PROGRAM_SUSPEND
+    # # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    # - SETFEATURE
+    # - GETFEATURE
+    # - SETFEATURE_LUN
+    # - GETFEATURE_LUN
+    # # - RESET
+    # # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    # - ODTDISABLE
+    # - ODTENABLE
+  after_oneshot_program_msb: []
+    # - ETC
+    # - NOP
+    # - ERASE
+    # - DSL_VTH_CHECK
+    # - PROGRAM_SLC
+    # - ALLWL_PROGRAM
+    # - CACHE_PROGRAM_SLC
+    # # - ONESHOT_PROGRAM_LSB
+    # # - ONESHOT_PROGRAM_CSB
+    # # - ONESHOT_PROGRAM_MSB
+    # # - ONESHOT_PROGRAM_MSB_23H
+    # # - ONESHOT_PROGRAM_EXEC_MSB
+    # # - ONESHOT_CACHE_PROGRAM
+    # # - TRANSFER_TO_CACHE_LSB
+    # # - TRANSFER_TO_CACHE_CSB
+    # # - TRANSFER_TO_CACHE_MSB
+    # # - READ
+    # # - READ4K
+    # - CACHE_READ
+    # - CACHE_READ_END
+    # # - PLANE_READ
+    # # - PLANE_READ4K
+    # - PLANE_CACHE_READ
+    # - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    # - DOUT4K
+    # - DATAIN
+    # # - SR
+    # # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    # - ERASE_SUSPEND
+    # - ERASE_RESUME
+    # # - PROGRAM_SUSPEND
+    # # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    # - SETFEATURE
+    # - GETFEATURE
+    # - SETFEATURE_LUN
+    # - GETFEATURE_LUN
+    # # - RESET
+    # # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    # - ODTDISABLE
+    # - ODTENABLE
+  on_read:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    # - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_erase:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    # - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    # - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  on_program:
+    - ETC
+    # - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    - CAMREAD
+    - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    # - TRAINING
+    - READID
+    - SETPARA
+    - GETPARA
+    - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  odt_disable:
+    # - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    - READ
+    - RECOVERY_RD
+    - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    - DOUT
+    - DOUT4K
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    - PROGRAM_RESUME
+    - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    # - SETFEATURE
+    # - GETFEATURE
+    # - SETFEATURE_LUN
+    # - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    # - ODTENABLE
+  erase_suspended:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    # - PROGRAM_SLC
+    # - CACHE_PROGRAM_SLC
+    # - ONESHOT_PROGRAM_LSB
+    # - ONESHOT_PROGRAM_CSB
+    # - ONESHOT_PROGRAM_MSB
+    # - ONESHOT_PROGRAM_MSB_23H
+    # - ONESHOT_PROGRAM_EXEC_MSB
+    # - ONESHOT_CACHE_PROGRAM
+    # - READ
+    # - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    # - PLANE_READ
+    # - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    # - COPYBACK_READ
+    # - COPYBACK_PROGRAM_SLC
+    # - ONESHOT_COPYBACK_PROGRAM_LSB
+    # - ONESHOT_COPYBACK_PROGRAM_CSB
+    # - ONESHOT_COPYBACK_PROGRAM_MSB
+    # - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    # - DATAIN
+    # - SR
+    # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    - ERASE_SUSPEND
+    # - ERASE_RESUME
+    # - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  not_erase_suspended:
+    - ERASE_RESUME
+  program_suspended:
+    - ETC
+    - NOP
+    - ERASE
+    - DSL_VTH_CHECK
+    - PROGRAM_SLC
+    - ALLWL_PROGRAM
+    - CACHE_PROGRAM_SLC
+    - ONESHOT_PROGRAM_LSB
+    - ONESHOT_PROGRAM_CSB
+    - ONESHOT_PROGRAM_MSB
+    - ONESHOT_PROGRAM_MSB_23H
+    - ONESHOT_PROGRAM_EXEC_MSB
+    - ONESHOT_CACHE_PROGRAM
+    - TRANSFER_TO_CACHE_LSB
+    - TRANSFER_TO_CACHE_CSB
+    - TRANSFER_TO_CACHE_MSB
+    # - READ
+    # - READ4K
+    - CACHE_READ
+    - CACHE_READ_END
+    # - PLANE_READ
+    # - PLANE_READ4K
+    - PLANE_CACHE_READ
+    - PLANE_CACHE_READ_END
+    - COPYBACK_READ
+    - COPYBACK_PROGRAM_SLC
+    - ONESHOT_COPYBACK_PROGRAM_LSB
+    - ONESHOT_COPYBACK_PROGRAM_CSB
+    - ONESHOT_COPYBACK_PROGRAM_MSB
+    - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    # - DOUT
+    - DATAIN
+    # - SR
+    # - SR_ADD
+    # - CAMREAD
+    # - CAMREAD_LUN
+    - ERASE_SUSPEND
+    - ERASE_RESUME
+    - PROGRAM_SUSPEND
+    # - PROGRAM_RESUME
+    # - TRAINING
+    # - READID
+    # - SETPARA
+    # - GETPARA
+    # - PLANE_SETPARA
+    - SETFEATURE
+    - GETFEATURE
+    - SETFEATURE_LUN
+    - GETFEATURE_LUN
+    # - RESET
+    # - RESET_LUN
+    # - TEMPSENSOR
+    # - ZQCAL
+    - ODTDISABLE
+    - ODTENABLE
+  not_program_suspended:
+    - PROGRAM_RESUME
+
+exclusions_by_op_state:
+  ERASE.CORE_BUSY: ['on_erase']
+  ERASE.END: []
+  DSL_VTH_CHECK.CORE_BUSY: ['on_busy']
+  DSL_VTH_CHECK.END: []
+  PROGRAM_SLC.CORE_BUSY: ['on_program']
+  PROGRAM_SLC.END: []
+  ALLWL_PROGRAM.CORE_BUSY: ['on_busy']
+  ALLWL_PROGRAM.END: []
+  CACHE_PROGRAM_SLC.CORE_BUSY: ['on_program']
+  CACHE_PROGRAM_SLC.DATA_IN: ['on_cache_program_datain']
+  CACHE_PROGRAM_SLC.END: ['after_cache_program']
+  ONESHOT_PROGRAM_LSB.CORE_BUSY: ['on_busy'] 
+  ONESHOT_PROGRAM_LSB.END: ['after_oneshot_program_lsb']
+  ONESHOT_PROGRAM_CSB.CORE_BUSY: ['on_busy']
+  ONESHOT_PROGRAM_CSB.END: ['after_oneshot_program_csb']
+  ONESHOT_PROGRAM_MSB.CORE_BUSY: ['on_busy']
+  ONESHOT_PROGRAM_MSB.END: ['after_oneshot_program_msb']
+  ONESHOT_PROGRAM_MSB_23H.CORE_BUSY: ['on_program']
+  ONESHOT_PROGRAM_MSB_23H.END: []
+  ONESHOT_PROGRAM_EXEC_MSB.CORE_BUSY: ['on_program']
+  ONESHOT_PROGRAM_EXEC_MSB.END: []
+  ONESHOT_CACHE_PROGRAM.CORE_BUSY: ['on_program']
+  ONESHOT_CACHE_PROGRAM.DATA_IN: ['on_oneshot_cache_program_datain']
+  ONESHOT_CACHE_PROGRAM.END: ['after_oneshot_cache_program']
+  TRANSFER_TO_CACHE_LSB.CORE_BUSY: ['on_busy']
+  TRANSFER_TO_CACHE_LSB.END: ['after_read']
+  TRANSFER_TO_CACHE_CSB.CORE_BUSY: ['on_busy']
+  TRANSFER_TO_CACHE_CSB.END: ['after_read']
+  TRANSFER_TO_CACHE_MSB.CORE_BUSY: ['on_busy']
+  TRANSFER_TO_CACHE_MSB.END: ['after_read']
+  READ.CORE_BUSY: ['on_read']
+  READ.DATA_OUT: ['on_dout']
+  READ.END: ['after_read']
+  READ4K.CORE_BUSY: ['on_read']
+  READ4K.DATA_OUT: ['on_dout']
+  READ4K.END: ['after_read']
+  CACHE_READ.CORE_BUSY: ['on_read']
+  CACHE_READ.DATA_OUT: ['on_cache_dout']
+  CACHE_READ.END: ['after_cache_read']
+  CACHE_READ_END.CORE_BUSY: ['on_busy']
+  CACHE_READ_END.END: ['after_read']
+  PLANE_READ.CORE_BUSY: ['on_read']
+  PLANE_READ.DATA_OUT: ['on_plane_cache_dout']
+  PLANE_READ.END: ['after_plane_cache_read']
+  PLANE_READ4K.CORE_BUSY: ['on_read']
+  PLANE_READ4K.DATA_OUT: ['on_dout']
+  PLANE_READ4K.END: ['after_read']
+  PLANE_CACHE_READ.CORE_BUSY: ['on_read']
+  PLANE_CACHE_READ.DATA_OUT: ['on_plane_cache_dout']
+  PLANE_CACHE_READ.END: ['after_plane_cache_read']
+  PLANE_CACHE_READ_END.CORE_BUSY: ['on_busy']
+  PLANE_CACHE_READ_END.END: ['after_read']
+  COPYBACK_READ.CORE_BUSY: ['on_read']
+  COPYBACK_READ.DATA_OUT: ['on_dout']
+  COPYBACK_READ.END: ['after_read']
+  COPYBACK_PROGRAM_SLC.CORE_BUSY: ['on_program']
+  COPYBACK_PROGRAM_SLC.END: []
+  ONESHOT_COPYBACK_PROGRAM_LSB.CORE_BUSY: ['on_busy']
+  ONESHOT_COPYBACK_PROGRAM_LSB.END: ['after_oneshot_copyback_program_lsb']
+  ONESHOT_COPYBACK_PROGRAM_CSB.CORE_BUSY: ['on_busy']
+  ONESHOT_COPYBACK_PROGRAM_CSB.END: ['after_oneshot_copyback_program_csb']
+  ONESHOT_COPYBACK_PROGRAM_MSB.CORE_BUSY: ['on_busy']
+  ONESHOT_COPYBACK_PROGRAM_MSB.END: ['after_oneshot_copyback_program_msb']
+  ONESHOT_COPYBACK_PROGRAM_EXEC_MSB.CORE_BUSY: ['on_program']
+  ONESHOT_COPYBACK_PROGRAM_EXEC_MSB.END: []
+  CAMREAD.CORE_BUSY: ['on_camread']
+  CAMREAD.END: []
+  CAMREAD_LUN.CORE_BUSY: ['on_camread']
+  CAMREAD_LUN.END: []
+  ERASE_SUSPEND.CORE_BUSY: ['on_busy']
+  ERASE_RESUME.CORE_BUSY: ['on_busy']
+  PROGRAM_SUSPEND.CORE_BUSY: ['on_busy']
+  PROGRAM_RESUME.CORE_BUSY: ['on_busy']
+  RESET.CORE_BUSY: ['on_busy']
+  RESET.END: []
+  RESET_LUN.CORE_BUSY: ['on_busy']
+  RESET_LUN.END: []
+
+exclusions_by_latch_state:
+  LATCH_ON_READ: ['after_read']
+  LATCH_ON_LSB: ['after_oneshot_program_lsb']
+  LATCH_ON_CSB: ['after_oneshot_program_csb']
+  LATCH_ON_MSB: ['after_oneshot_program_msb']
+
+exclusions_by_suspend_state:
+  NOT_ERASE_SUSPENDED: ['not_erase_suspended']
+  ERASE_SUSPENDED: ['erase_suspended']
+  NOT_PROGRAM_SUSPENDED: ['not_program_suspended']
+  PROGRAM_SUSPENDED: ['program_suspended']
+
+exclusions_by_odt_state:
+  ODT_DISABLE: ['odt_disable']
+
+exclusions_by_cache_state:
+  ON_CACHE_READ: ['after_cache_read']
+  ON_CACHE_PROGRAM: ['after_cache_program']
+  ON_ONESHOT_CACHE_PROGRAM: ['after_oneshot_cache_program']
+
+# gen_seq_rules inheritance conditions 설명
+# same_plane : 이전 operation 과 동일한 plane set
+# inc_page : 이전 operation 의 page 에서 +1
+# same_page : 이전 operation 의 page 와 동일한 page
+# pgm_same_page : 이전 program 의 page 와 동일한 page
+# same_celltype : 이전 operation 과 동일한 cell type
+# multi : 이전 read 동작이 multi-plane 이었다면 plane_set 의 수 만큼 dout 순차적으로 생성
+
+generate_seq_rules:
+  # Optional: per-step op_name weight overrides by base.
+  # When present under a specific .SEQ key, subsequent op_name selection for that
+  # step uses the provided weights instead of uniform among candidates.
+  #
+  # Example (commented): for CACHE_READ.SEQ, bias DOUT steps to a specific name.
+  # CACHE_READ.SEQ:
+  #   name_weights:
+  #     DOUT:
+  #       Enhanced_Random_Data_Output_Primary: 1.0
+  #       Enhanced_Random_Data_Output_Secondary: 0.0
+  #       Change_Read_Column_Random_Data_Output: 0.0
+  CACHE_PROGRAM_SLC.SEQ:
+    sequences:
+      - CACHE_PROGRAM_SLC: ['inc_page', 'same_celltype', 'multi'] # inheritance conditions
+      - PROGRAM_SLC: ['inc_page', 'same_celltype', 'multi']
+  ONESHOT_PROGRAM_CSB.SEQ:
+    sequences:
+      - ONESHOT_PROGRAM_CSB: ['same_page', 'same_celltype', 'multi']
+      - ONESHOT_PROGRAM_MSB_23H: ['same_page', 'same_celltype', 'multi']
+  ONESHOT_PROGRAM_CSB_CACHE.SEQ:
+    sequences:
+      - ONESHOT_PROGRAM_CSB: ['same_page', 'same_celltype', 'multi']
+      - ONESHOT_CACHE_PROGRAM: ['same_page', 'same_celltype', 'multi']
+      - ONESHOT_PROGRAM_LSB: ['inc_page', 'same_celltype', 'multi']
+      - ONESHOT_PROGRAM_CSB: ['same_page', 'same_celltype', 'multi']
+      - ONESHOT_PROGRAM_MSB_23H: ['same_page', 'same_celltype', 'multi']
+  CACHE_READ.SEQ:
+    sequences:
+      - CACHE_READ: ['same_page', 'same_celltype', 'multi']
+      - DOUT: ['prev_page', 'same_celltype', 'multi']
+      - CACHE_READ_END: ['inc_page', 'same_celltype', 'multi']
+      - DOUT: ['prev_page', 'same_celltype', 'multi']
+  COPYBACK_PROGRAM_SLC.SEQ:
+    sequences:
+      - COPYBACK_PROGRAM_SLC: ['none', 'same_celltype']
+  ONESHOT_COPYBACK_PROGRAM_LSB.SEQ:
+    sequences:
+      - ONESHOT_COPYBACK_PROGRAM_LSB: ['pgm_same_page', 'multi']
+      - COPYBACK_READ: ['none', 'multi']
+      - ONESHOT_COPYBACK_PROGRAM_CSB: ['pgm_same_page', 'multi']
+      - COPYBACK_READ: ['none', 'multi']
+      - ONESHOT_COPYBACK_PROGRAM_EXEC_MSB: ['pgm_same_page', 'multi']
+  RECOVERY_RD.SEQ:
+    sequences:
+      - COPYBACK_READ: ['same_page_from_program_suspend', 'multi']
+      - DOUT: ['prev_page', 'same_celltype', 'multi']
+
+latencies:
+  erase.slc.busy: &erase_slc_busy 7000.0
+  erase.tlc.busy: &erase_tlc_busy 7000.0
+  program.slc.busy: &program_slc_busy 300.0
+  oneshot_program.trans.busy: &oneshot_program_trans_busy 20.0
+  oneshot_program.tlc.busy: &oneshot_program_tlc_busy 2000.0
+  cache_program.slc.busy: &cache_program_slc_busy 300.0
+  cache_program.slc.datain: &cache_program_slc_datain 10.0
+  oneshot_cache_program.tlc.busy: &oneshot_cache_program_tlc_busy 2000.0
+  oneshot_cache_program.tlc.datain: &oneshot_cache_program_tlc_datain 10.0
+  read.4k.dout: &read_4k_dout 2.0
+  read.16k.dout: &read_16k_dout 6.0
+  read.4k.slc.busy: &read_4k_slc_busy 20.0
+  read.16k.slc.busy: &read_16k_slc_busy 25.0
+  read.16k.fwslc.busy: &read_16k_fwslc_busy 20.0
+  read.4k.lsb.busy: &read_4k_lsb_busy 35.0
+  read.4k.csb.busy: &read_4k_csb_busy 50.0
+  read.4k.msb.busy: &read_4k_msb_busy 35.0
+  read.16k.lsb.busy: &read_16k_lsb_busy 35.0
+  read.16k.csb.busy: &read_16k_csb_busy 50.0
+  read.16k.msb.busy: &read_16k_msb_busy 35.0
+  read.soft.slc.busy: &read_soft_slc_busy 35.0
+  read.soft.lsb.busy: &read_soft_lsb_busy 45.0
+  read.soft.csb.busy: &read_soft_csb_busy 60.0
+  read.soft.msb.busy: &read_soft_msb_busy 45.0
+  read.4k.fast.slc.busy: &read_4k_fast_slc_busy 20.0
+  read.4k.fast.lsb.busy: &read_4k_fast_lsb_busy 35.0
+  read.4k.fast.csb.busy: &read_4k_fast_csb_busy 50.0
+  read.4k.fast.msb.busy: &read_4k_fast_msb_busy 35.0
+  read.16k.fast.lsb.busy: &read_16k_fast_lsb_busy 35.0
+  read.16k.fast.csb.busy: &read_16k_fast_csb_busy 50.0
+  read.16k.fast.msb.busy: &read_16k_fast_msb_busy 35.0
+  cache_read.slc.busy: &cache_read_slc_busy 20.0
+  cache_read.fwslc.busy: &cache_read_fwslc_busy 30.0
+  cache_read.lsb.busy: &cache_read_lsb_busy 35.0
+  cache_read.csb.busy: &cache_read_csb_busy 50.0
+  cache_read.msb.busy: &cache_read_msb_busy 35.0
+  cache_read.slc.dout: &cache_read_slc_dout 10.0
+  cache_read.fwslc.dout: &cache_read_fwslc_dout 10.0
+  cache_read.lsb.dout: &cache_read_lsb_dout 10.0
+  cache_read.csb.dout: &cache_read_csb_dout 10.0
+  cache_read.msb.dout: &cache_read_msb_dout 10.0
+  cache_read.fast.slc.busy: &cache_read_fast_slc_busy 30.0
+  cache_read.fast.lsb.busy: &cache_read_fast_lsb_busy 35.0
+  cache_read.fast.csb.busy: &cache_read_fast_csb_busy 50.0
+  cache_read.fast.msb.busy: &cache_read_fast_msb_busy 35.0
+  cache_read.fast.slc.dout: &cache_read_fast_slc_dout 10.0
+  cache_read.fast.lsb.dout: &cache_read_fast_lsb_dout 10.0
+  cache_read.fast.csb.dout: &cache_read_fast_csb_dout 10.0
+  cache_read.fast.msb.dout: &cache_read_fast_msb_dout 10.0
+  camread.busy: &camread_busy 1000.0
+  erase_suspend.busy: &erase_suspend_busy 100.0
+  erase_resume.busy: &erase_resume_busy 150.0
+  program_suspend.busy: &program_suspend_busy 100.0
+  program_resume.busy: &program_resume_busy 150.0
+  reset.busy: &reset_busy 30.0
+  dsl_vth_check.busy: &dsl_vth_check_busy 100.0
+
+op_names:
+  4KB_Page_Read_confirm_FWSLC:
+    base: READ4K
+    multi: false
+    celltype: FWSLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_fwslc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_AESLC_AARV:
+    base: READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_AESLC:
+    base: READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_AESLC_Fast_tR_AARV:
+    base: READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_fast_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_AESLC_Fast_tR:
+    base: READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_CSB_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_CSB:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_CSB_Fast_tR_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_CSB_Fast_tR:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_LSB_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_LSB:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_LSB_Fast_tR_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_LSB_Fast_tR:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_MSB_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_MSB:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_MSB_Fast_tR_AARV:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_MSB_Fast_tR:
+    base: READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_SLC_AARV:
+    base: READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_SLC:
+    base: READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_SLC_Fast_tR_AARV:
+    base: READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  4KB_Page_Read_confirm_SLC_Fast_tR:
+    base: READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  All_WL_Dummy_Program:
+    base: ALLWL_PROGRAM
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.085
+      CORE_BUSY: *program_slc_busy
+  All_WL_Dummy_Program_Multi_Plane:
+    base: ALLWL_PROGRAM
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 0.34
+      CORE_BUSY: *program_slc_busy
+  Auto_Read_by_38h_Cmd_Target_Level:
+    base: CAMREAD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.025
+      CORE_BUSY: *camread_busy
+  Auto_Read_by_39h_Cmd_LUN_Level:
+    base: CAMREAD_LUN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *camread_busy
+  Auto_Read_by_FDh_Cmd_LUN_Level:
+    base: CAMREAD_LUN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *camread_busy
+  Block_Erase_TLC:
+    base: ERASE
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.085
+      CORE_BUSY: *erase_tlc_busy
+  Block_Erase_AESLC:
+    base: ERASE
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.11
+      CORE_BUSY: *erase_slc_busy
+  Block_Erase_SLC:
+    base: ERASE
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.11
+      CORE_BUSY: *erase_slc_busy
+  Block_Erase_Multi_Plane_Legacy_TLC:
+    base: ERASE
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.32
+      CORE_BUSY: *erase_tlc_busy
+  Block_Erase_Multi_Plane_Legacy_AESLC:
+    base: ERASE
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.42
+      CORE_BUSY: *erase_slc_busy
+  Block_Erase_Multi_Plane_Legacy_SLC:
+    base: ERASE
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.42
+      CORE_BUSY: *erase_slc_busy
+  Block_Erase_Multi_Plane_ONFI_TLC:
+    base: ERASE
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.325
+      CORE_BUSY: *erase_tlc_busy
+  Block_Erase_Multi_Plane_ONFI_AESLC:
+    base: ERASE
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.425
+      CORE_BUSY: *erase_slc_busy
+  Block_Erase_Multi_Plane_ONFI_SLC:
+    base: ERASE
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.425
+      CORE_BUSY: *erase_slc_busy
+  Cache_Program_A0SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: false
+    celltype: A0SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_ACSLC:
+    base: CACHE_PROGRAM_SLC
+    multi: false
+    celltype: ACSLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_AESLC:
+    base: CACHE_PROGRAM_SLC
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_MSB:
+    base: ONESHOT_CACHE_PROGRAM
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_cache_program_tlc_busy
+      DATAIN: *oneshot_cache_program_tlc_datain
+  Cache_Program_Multi_Plane_Legacy_A0SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_Legacy_ACSLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_Legacy_AESLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_Legacy_SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_Legacy_MSB:
+    base: ONESHOT_CACHE_PROGRAM
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *oneshot_cache_program_tlc_busy
+      DATAIN: *oneshot_cache_program_tlc_datain
+  Cache_Program_Multi_Plane_ONFI_A0SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_ONFI_ACSLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_ONFI_AESLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_ONFI_SLC:
+    base: CACHE_PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *cache_program_slc_busy
+      DATAIN: *cache_program_slc_datain
+  Cache_Program_Multi_Plane_ONFI_MSB:
+    base: ONESHOT_CACHE_PROGRAM
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *oneshot_cache_program_tlc_busy
+      DATAIN: *oneshot_cache_program_tlc_datain
+  Change_Read_Column_Random_Data_Output:
+    base: DOUT
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 9.9444
+  Change_Row_Address:
+    base: DATAIN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.07
+  Change_Write_Column:
+    base: DATAIN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.055
+  Copyback_Program_A0SLC:
+    base: COPYBACK_PROGRAM_SLC
+    multi: false
+    celltype: A0SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_ACSLC:
+    base: COPYBACK_PROGRAM_SLC
+    multi: false
+    celltype: ACSLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_AESLC:
+    base: COPYBACK_PROGRAM_SLC
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_SLC:
+    base: COPYBACK_PROGRAM_SLC
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_A0SLC_Legacy:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_A0SLC_ONFI:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_ACSLC_Legacy:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_ACSLC_ONFI:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_AESLC_Legacy:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_AESLC_ONFI:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_SLC_Legacy:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Program_Multi_Plane_SLC_ONFI:
+    base: COPYBACK_PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Copyback_Read_SLC:
+    base: COPYBACK_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_AESLC:
+    base: COPYBACK_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_CSB:
+    base: COPYBACK_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_LSB:
+    base: COPYBACK_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_MSB:
+    base: COPYBACK_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_Multi_Plane_ONFI_AESLC:
+    base: COPYBACK_READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_Multi_Plane_ONFI_SLC:
+    base: COPYBACK_READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_Multi_Plane_ONFI_CSB:
+    base: COPYBACK_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_Multi_Plane_ONFI_LSB:
+    base: COPYBACK_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Copyback_Read_Multi_Plane_ONFI_MSB:
+    base: COPYBACK_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Data_Out_Termination:
+    base: ETC
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+  Data_transfer_to_cache_for_1st_Page_TLC:
+    base: TRANSFER_TO_CACHE_LSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.210
+      CORE_BUSY: *oneshot_program_trans_busy
+  Data_transfer_to_cache_for_2nd_Page_TLC:
+    base: TRANSFER_TO_CACHE_CSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.210
+      CORE_BUSY: *oneshot_program_trans_busy
+  Data_transfer_to_cache_for_3rd_Page_TLC:
+    base: TRANSFER_TO_CACHE_MSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.210
+      CORE_BUSY: *oneshot_program_trans_busy
+  DCC_training:
+    base: TRAINING
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 2.2508
+  Delay:
+    base: NOP
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.02
+  Device_Identification_Table_Read:
+    base: READID
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 100.5704
+  Disable_Cache_PGM_Flag:
+    base: ETC
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+  DSL_Vth_Check:
+    base: DSL_VTH_CHECK
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.085
+      CORE_BUSY: *dsl_vth_check_busy
+  DSL_Vth_Check_Multi_Plane:
+    base: DSL_VTH_CHECK
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 0.34
+      CORE_BUSY: *dsl_vth_check_busy
+  Enhanced_Random_Data_Output_Primary:
+    base: DOUT
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 10.0144
+  Enhanced_Random_Data_Output_Secondary:
+    base: DOUT
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 9.9794
+  Enhanced_Random_Data_Output_4K_Secondary:
+    base: DOUT4K
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 3.8336
+  Erase_Suspend_Reset:
+    base: ERASE_SUSPEND
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *erase_suspend_busy
+  Get_Parameter:
+    base: GETPARA
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.3604
+  LUN_Status_Read_for_LUN1:
+    base: SR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.2786
+  LUN_Status_Read_for_LUN3:
+    base: SR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.2786
+  ODT_Reenable:
+    base: ODTENABLE
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.125
+  One_Shot_Copyback_Program_LSB:
+    base: ONESHOT_COPYBACK_PROGRAM_LSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_Copyback_Program_Multi_Plane_CSB:
+    base: ONESHOT_COPYBACK_PROGRAM_CSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Execution_MSB:
+    base: ONESHOT_PROGRAM_EXEC_MSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_PGM_Multi_Plane_CSB:
+    base: ONESHOT_PROGRAM_CSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Multi_Plane_CSB_Legacy:
+    base: ONESHOT_PROGRAM_CSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Multi_Plane_LSB:
+    base: ONESHOT_PROGRAM_LSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Multi_Plane_MSB:
+    base: ONESHOT_PROGRAM_MSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_PGM_Multi_Plane_MSB_23h:
+    base: ONESHOT_PROGRAM_MSB_23H
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_tlc_busy
+  Page_Program_A0SLC:
+    base: PROGRAM_SLC
+    multi: false
+    celltype: A0SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Page_Program_AESLC:
+    base: PROGRAM_SLC
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Plane_Level_4KB_Page_Read_AESLC:
+    base: PLANE_READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.145
+  Erase_Resume:
+    base: ERASE_RESUME
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *erase_resume_busy
+  Get_Features:
+    base: GETFEATURE
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.4072
+  Get_Features_LUN_Level:
+    base: GETFEATURE_LUN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.2522
+  LUN_Status_Read_for_LUN0:
+    base: SR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.2786
+  LUN_Status_Read_for_LUN2:
+    base: SR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.2786
+  ODT_Disable:
+    base: ODTDISABLE
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.025
+  One_Shot_Copyback_Program_CSB:
+    base: ONESHOT_COPYBACK_PROGRAM_CSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_Copyback_Program_Execution_MSB:
+    base: ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_Copyback_Program_Multi_Plane_Execution_MSB:
+    base: ONESHOT_COPYBACK_PROGRAM_EXEC_MSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_Copyback_Program_Multi_Plane_LSB:
+    base: ONESHOT_COPYBACK_PROGRAM_LSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_CSB:
+    base: ONESHOT_PROGRAM_CSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_LSB:
+    base: ONESHOT_PROGRAM_LSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_MSB:
+    base: ONESHOT_PROGRAM_MSB
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_MSB_23h:
+    base: ONESHOT_PROGRAM_MSB_23H
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_PGM_Multi_Plane_Execution_MSB:
+    base: ONESHOT_PROGRAM_EXEC_MSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 0.38
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_PGM_Multi_Plane_Execution_MSB_Legacy:
+    base: ONESHOT_PROGRAM_EXEC_MSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 0.38
+      CORE_BUSY: *oneshot_program_tlc_busy
+  One_Shot_PGM_Multi_Plane_LSB_Legacy:
+    base: ONESHOT_PROGRAM_LSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Multi_Plane_MSB_Legacy:
+    base: ONESHOT_PROGRAM_MSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  One_Shot_PGM_Multi_Plane_MSB_23h_Legacy:
+    base: ONESHOT_PROGRAM_MSB
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 39.2976
+      CORE_BUSY: *oneshot_program_trans_busy
+  Page_Program_ACSLC:
+    base: PROGRAM_SLC
+    multi: false
+    celltype: ACSLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_Legacy_A0SLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_Legacy_ACSLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_Legacy_AESLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_Legacy_SLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_SLC:
+    base: PROGRAM_SLC
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 9.8244
+      CORE_BUSY: *program_slc_busy
+  Read_write_conflict_Fire_N_Forget_CSB_AARV:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.6582
+      CORE_BUSY: *read_16k_csb_busy
+  Read_write_conflict_Fire_N_Forget_CSB:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.5482
+      CORE_BUSY: *read_16k_csb_busy
+  Read_write_conflict_Fire_N_Forget_LSB_AARV:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.6582
+      CORE_BUSY: *read_16k_lsb_busy
+  Read_write_conflict_Fire_N_Forget_LSB:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.6582
+      CORE_BUSY: *read_16k_lsb_busy
+  Read_write_conflict_Fire_N_Forget_MSB_AARV:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.6582
+      CORE_BUSY: *read_16k_msb_busy
+  Read_write_conflict_Fire_N_Forget_MSB:
+    base: RECOVERY_RD
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 129.5482
+      CORE_BUSY: *read_16k_msb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_CSB_AARV:
+    base: RECOVERY_RD
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 218.0778
+      CORE_BUSY: *read_16k_csb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_CSB:
+    base: RECOVERY_RD
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 217.9678
+      CORE_BUSY: *read_16k_csb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_LSB_AARV:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 218.0778
+      CORE_BUSY: *read_16k_lsb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_LSB:
+    base: RECOVERY_RD
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 217.9678
+      CORE_BUSY: *read_16k_lsb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_MSB_AARV:
+    base: RECOVERY_RD
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 218.0778
+      CORE_BUSY: *read_16k_msb_busy
+  Read_write_conflict_Fire_N_Forget_Multi_Plane_MSB:
+    base: RECOVERY_RD
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 217.9678
+      CORE_BUSY: *read_16k_msb_busy
+  Reset_LUN:
+    base: RESET_LUN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.06
+      CORE_BUSY: *reset_busy
+  Set_Features:
+    base: SETFEATURE
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.3472
+  Set_Features_LUN_Level:
+    base: SETFEATURE_LUN
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.2922
+  Set_Parameter:
+    base: SETPARA
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.5736
+  Soft_Read_AESLC:
+    base: READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_soft_slc_busy
+      DOUT: *read_16k_dout
+  Soft_Read_CSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_soft_csb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_LSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_soft_lsb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_MSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_soft_msb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_Multi_Plane_AESLC:
+    base: READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_soft_slc_busy
+      DOUT: *read_16k_dout
+  Soft_Read_Multi_Plane_CSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_soft_csb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_Multi_Plane_LSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_soft_lsb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_Multi_Plane_MSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_soft_msb_busy
+      DOUT: *read_16k_dout
+  Soft_Read_Multi_Plane_SLC:
+    base: READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_soft_slc_busy
+      DOUT: *read_16k_dout
+  Soft_Read_SLC:
+    base: READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_soft_slc_busy
+      DOUT: *read_16k_dout
+  Super_Reset:
+    base: RESET
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.025
+      CORE_BUSY: *reset_busy
+  Synchronous_Reset:
+    base: RESET
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.025
+      CORE_BUSY: *reset_busy
+  Temperature_Sensor_Fast_mode:
+    base: TEMPSENSOR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 20.6036
+  Temperature_Sensor_Slow_mode:
+    base: TEMPSENSOR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 400.6036˝
+  VPP_Parameter_Read_Target_Level:
+    base: CAMREAD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.05
+      CORE_BUSY: *camread_busy
+  Write_Protect_Operation:
+    base: ETC
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.02
+  Write_training_din:
+    base: TRAINING
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 2.2144
+  Write_training_dout:
+    base: TRAINING
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 2.248
+  ZQ_Calibration_Long:
+    base: ZQCAL
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 2.07
+  ZQ_Calibration_Short:
+    base: ZQCAL
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 1.07
+  Plane_Level_Page_Read_MSB_AARV:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_SLC_AARV:
+    base: PLANE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Read_Column_Enhanced:
+    base: PLANE_READ
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 9.9944
+  Progressive_Suspend:
+    base: PROGRAM_SUSPEND
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.210
+      CORE_BUSY: *program_suspend_busy
+  Read_AESLC:
+    base: READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Cache_Random_AESLC_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_Cache_Random_CSB_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *cache_read_csb_busy
+      DOUT: *cache_read_csb_dout
+  Read_Cache_Random_CSB_Fast_tR_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_fast_csb_busy
+      DOUT: *cache_read_fast_csb_dout
+  Read_CSB_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Page_Program_Multi_Plane_ONFI_A0SLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: A0SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_ONFI_ACSLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: ACSLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_ONFI_AESLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Page_Program_Multi_Plane_ONFI_SLC:
+    base: PROGRAM_SLC
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 42.2826
+      CORE_BUSY: *program_slc_busy
+  Plane_Level_4KB_Page_Read_AESLC_AARV:
+    base: PLANE_READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_AESLC_Fast_tR:
+    base: PLANE_READ4K
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_4k_fast_slc_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_CSB_AARV:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_CSB:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_CSB_Fast_tR:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_4k_csb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_LSB_AARV:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_LSB:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_lsb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_LSB_Fast_tR:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_4k_fast_lsb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_MSB_AARV:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_MSB:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_msb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_MSB_Fast_tR:
+    base: PLANE_READ4K
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_4k_fast_msb_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_SLC_AARV:
+    base: PLANE_READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_SLC:
+    base: PLANE_READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_4k_slc_busy
+      DOUT: *read_4k_dout
+  Plane_Level_4KB_Page_Read_SLC_Fast_tR:
+    base: PLANE_READ4K
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_4k_fast_slc_busy
+      DOUT: *read_4k_dout
+  Plane_Level_Cache_Read_AESLC_AARV:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Plane_Level_Cache_Read_AESLC:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Plane_Level_Cache_Read_AESLC_Fast_tR:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *cache_read_fast_slc_busy
+      DOUT: *cache_read_fast_slc_dout
+  Plane_Level_Cache_Read_CSB_AARV:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_csb_busy
+      DOUT: *cache_read_csb_dout
+  Plane_Level_Cache_Read_CSB:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_csb_busy
+      DOUT: *cache_read_csb_dout
+  Plane_Level_Cache_Read_CSB_Fast_tR:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *cache_read_fast_csb_busy
+      DOUT: *cache_read_fast_csb_dout
+  Plane_Level_Cache_Read_End:
+    base: PLANE_CACHE_READ_END
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.05
+      CORE_BUSY: *read_16k_csb_busy
+  Plane_Level_Cache_Read_LSB_AARV:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_lsb_busy
+      DOUT: *cache_read_lsb_dout
+  Plane_Level_Cache_Read_LSB:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_lsb_busy
+      DOUT: *cache_read_lsb_dout
+  Plane_Level_Cache_Read_LSB_Fast_tR:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *cache_read_fast_lsb_busy
+      DOUT: *cache_read_fast_lsb_dout
+  Plane_Level_Cache_Read_MSB_AARV:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_msb_busy
+      DOUT: *cache_read_msb_dout
+  Plane_Level_Cache_Read_MSB:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_msb_busy
+      DOUT: *cache_read_msb_dout
+  Plane_Level_Cache_Read_MSB_Fast_tR:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *cache_read_fast_msb_busy
+      DOUT: *cache_read_fast_msb_dout
+  Plane_Level_Cache_Read_SLC_AARV:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Plane_Level_Cache_Read_SLC:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Plane_Level_Cache_Read_SLC_Fast_tR:
+    base: PLANE_CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *cache_read_fast_slc_busy
+      DOUT: *cache_read_fast_slc_dout
+  Plane_Level_Page_Read_AESLC_AARV:
+    base: PLANE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_AESLC:
+    base: PLANE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_CSB_AARV:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_CSB:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_CSB_Fast_tR:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_16k_fast_csb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_LSB_AARV:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_LSB:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_LSB_Fast_tR:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_16k_fast_lsb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_MSB:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_MSB_Fast_tR:
+    base: PLANE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.17
+      CORE_BUSY: *read_16k_fast_msb_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Page_Read_SLC:
+    base: PLANE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Plane_Level_Set_Parameter:
+    base: PLANE_SETPARA
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.5586
+  Program_Resume:
+    base: PROGRAM_RESUME
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *program_resume_busy
+  Program_Suspend_Reset:
+    base: PROGRAM_SUSPEND
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *program_suspend_busy
+  Read_AESLC_AARV:
+    base: READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Cache_End:
+    base: CACHE_READ_END
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.045
+      CORE_BUSY: *read_16k_csb_busy
+  Read_Cache_Random_AESLC:
+    base: CACHE_READ
+    multi: false
+    celltype: AESLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_Cache_Random_CSB:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_csb_busy
+      DOUT: *cache_read_csb_dout
+  Read_Cache_Random_CSB_Fast_tR:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_fast_csb_busy
+      DOUT: *cache_read_fast_csb_dout
+  Read_CSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Read_Cache_Random_MSB_Fast_tR_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_fast_msb_busy
+      DOUT: *cache_read_fast_msb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_AESLC_AARV:
+    base: CACHE_READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *cache_read_fast_slc_busy
+      DOUT: *cache_read_fast_slc_dout
+  Read_Cache_Random_Multi_Plane_ONFI_CSB_AARV:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *cache_read_fast_csb_busy
+      DOUT: *cache_read_fast_csb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_LSB_AARV:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *cache_read_fast_lsb_busy
+      DOUT: *cache_read_fast_lsb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_MSB_AARV:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *cache_read_fast_msb_busy
+      DOUT: *cache_read_fast_msb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_SLC_AARV:
+    base: CACHE_READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *cache_read_fast_slc_busy
+      DOUT: *cache_read_fast_slc_dout
+  Read_Cache_Random_SLC_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_Cache_Sequential:
+    base: CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.045
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_CSB_Fast_tR:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_fast_csb_busy
+      DOUT: *read_16k_dout
+  Read_FWSLC:
+    base: READ
+    multi: false
+    celltype: FWSLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_fwslc_busy
+      DOUT: *read_16k_dout
+  Read_ID_JEDEC_Manufacturer_ID:
+    base: READID
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.4508
+  Read_LSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_LSB_Fast_tR:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_MSB:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Read_MSB_Fast_tR:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_AESLC:
+    base: READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_AESLC_AARV:
+    base: READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_FWSLC:
+    base: READ
+    multi: true
+    celltype: FWSLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_fwslc_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_SLC:
+    base: READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_SLC_AARV:
+    base: READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_CSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_CSB_AARV:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_CSB_Fast_tR:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *read_16k_csb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_LSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_LSB_AARV:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_LSB_Fast_tR:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_MSB:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_MSB_AARV:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.505
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Read_Multi_Plane_ONFI_MSB_Fast_tR:
+    base: READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *read_16k_fast_msb_busy
+      DOUT: *read_16k_dout
+  Read_SLC_AARV:
+    base: READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+  Read_Status_Enhanced_70h:
+    base: SR
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.2786
+  Read_Status_Enhanced_71h:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3036
+  Read_Status_Enhanced_72h:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3036
+  Read_Status_Enhanced_78h:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3136
+  Read_Status_Enhanced_7Ah:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3136
+  Read_Status_Enhanced_7Bh:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3136
+  Read_Status_Enhanced_7Ch:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3136
+  Read_Status_Enhanced_7Dh:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3036
+  Read_Status_Enhanced_7Eh:
+    base: SR_ADD
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.3036
+  Read_training:
+    base: TRAINING
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 2.3458
+  Read_Cache_Random_FWSLC:
+    base: CACHE_READ
+    multi: false
+    celltype: FWSLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_fwslc_busy
+      DOUT: *cache_read_fwslc_dout
+  Read_Cache_Random_LSB_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *cache_read_lsb_busy
+      DOUT: *cache_read_lsb_dout
+  Read_Cache_Random_LSB:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_lsb_busy
+      DOUT: *cache_read_lsb_dout
+  Read_Cache_Random_LSB_Fast_tR_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *cache_read_fast_lsb_busy
+      DOUT: *cache_read_fast_lsb_dout
+  Read_Cache_Random_LSB_Fast_tR:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_fast_lsb_busy
+      DOUT: *cache_read_fast_lsb_dout
+  Read_Cache_Random_MSB_AARV:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *cache_read_msb_busy
+      DOUT: *cache_read_msb_dout
+  Read_Cache_Random_MSB:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_msb_busy
+      DOUT: *cache_read_msb_dout
+  Read_Cache_Random_MSB_Fast_tR:
+    base: CACHE_READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.145
+      CORE_BUSY: *cache_read_fast_msb_busy
+      DOUT: *cache_read_fast_msb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_AESLC:
+    base: CACHE_READ
+    multi: true
+    celltype: AESLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_Cache_Random_Multi_Plane_ONFI_CSB:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_csb_busy
+      DOUT: *cache_read_csb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_CSB_Fast_tR:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *cache_read_fast_csb_busy
+      DOUT: *cache_read_fast_csb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_FWSLC:
+    base: CACHE_READ
+    multi: true
+    celltype: FWSLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_fwslc_busy
+      DOUT: *cache_read_fwslc_dout
+  Read_Cache_Random_Multi_Plane_ONFI_LSB:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_lsb_busy
+      DOUT: *cache_read_lsb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_LSB_Fast_tR:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *cache_read_fast_lsb_busy
+      DOUT: *cache_read_fast_lsb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_MSB:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_msb_busy
+      DOUT: *cache_read_msb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_MSB_Fast_tR:
+    base: CACHE_READ
+    multi: true
+    celltype: TLC
+    durations:
+      ISSUE: 3.565
+      CORE_BUSY: *cache_read_fast_msb_busy
+      DOUT: *cache_read_fast_msb_dout
+  Read_Cache_Random_Multi_Plane_ONFI_SLC:
+    base: CACHE_READ
+    multi: true
+    celltype: SLC
+    durations:
+      ISSUE: 3.465
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_Cache_Random_SLC:
+    base: CACHE_READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *cache_read_slc_busy
+      DOUT: *cache_read_slc_dout
+  Read_CSB_Fast_tR_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_fast_csb_busy
+      DOUT: *read_16k_dout
+  Read_Dout_Resume_After_tR:
+    base: ETC
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.025
+  Read_ID_JEDEC:
+    base: READID
+    multi: false
+    celltype: NONE
+    durations:
+      ISSUE: 0.4508
+  Read_LSB_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_16k_lsb_busy
+      DOUT: *read_16k_dout
+  Read_LSB_Fast_tR_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_fast_lsb_busy
+      DOUT: *read_16k_dout
+  Read_MSB_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.16
+      CORE_BUSY: *read_16k_msb_busy
+      DOUT: *read_16k_dout
+  Read_MSB_Fast_tR_AARV:
+    base: READ
+    multi: false
+    celltype: TLC
+    durations:
+      ISSUE: 0.185
+      CORE_BUSY: *read_16k_fast_msb_busy
+      DOUT: *read_16k_dout
+  Read_SLC:
+    base: READ
+    multi: false
+    celltype: SLC
+    durations:
+      ISSUE: 0.12
+      CORE_BUSY: *read_16k_slc_busy
+      DOUT: *read_16k_dout
+# -----------------------------
+# Validator Constraints & Rules
+# -----------------------------
+# This section enumerates all validation rules currently implemented
+# in ResourceManager and their config gates. Built-in rules run always
+# and are not gated; optional rules can be enabled via `enabled_rules`.
+constraints:
+  # Optional: allow or disallow single×single overlap bases (die-level)
+  # If omitted, defaults to [PLANE_READ, PLANE_READ4K, PLANE_CACHE_READ]
+  single_single_allowed_bases:
+    - PLANE_READ
+    - PLANE_READ4K
+    - PLANE_CACHE_READ
+
+  # Enable/disable optional rule categories or specific rules
+  # Available values include category names (state_forbid, addr_dep)
+  # and individual rules (state_forbid_suspend, state_forbid_odt, state_forbid_cache).
+  enabled_rules: ["state_forbid", "addr_dep"]  # default: enable state+address rules
+
+  # Enable EPR integration (addr_dep). When false, addr_dep is a no-op.
+  enable_epr: true
+
+  # EPR-specific options
+  epr:
+    # READ offset guard; when unset, AddressManager.offset is used.
+    # Example: 0
+    offset_guard:
+    # Enable verbose EPR debug logs (alternative to EPR_DEBUG env)
+    debug: true
+    # Disable specific EPR checks (use with care)
+    # When true, allows PROGRAM on blocks that are not ERASE(-1)
+    disable_program_before_erase: true
+    # Enumerate EPR subcodes produced by the policy
+    subcodes:
+      - epr_reserved_at_past_addr_state
+      - epr_program_before_erase
+      - epr_read_before_program_with_offset_guard
+      - epr_programs_on_same_page
+      - epr_different_celltypes_on_same_block
+
+  # Rule catalog (documentation)
+  rule_catalog:
+    # Built-in, always-on rules (not gated here)
+    - name: planescope
+      category: timeline
+      gated: false
+      reason_codes: [planescope]
+      description: "Plane reservation overlap within scope must not conflict."
+    - name: bus
+      category: timeline
+      gated: false
+      reason_codes: [bus]
+      description: "IO bus segments must not overlap."
+    - name: die_excl
+      category: die_excl
+      gated: false
+      reason_codes: [exclusion_multi]
+      description: "Block single×multi and multi×multi overlaps; allow single×single only for configured bases."
+    - name: legacy_exclusions
+      category: custom
+      gated: false
+      reason_codes: [exclusion]
+      description: "Legacy BASE: token exclusions from exclusion windows."
+    - name: latch
+      category: state_forbid
+      gated: false
+      reason_codes: [latch]
+      description: "Latch-based blocking using exclusions_by_latch_state/exclusion_groups."
+
+    # Optional, feature-gated rules
+    - name: state_forbid_suspend
+      category: state_forbid
+      gated: true
+      reason_codes: [state_forbid_suspend]
+      description: "Block operations during ERASE/PROGRAM suspend states via exclusions_by_suspend_state."
+    - name: state_forbid_odt
+      category: state_forbid
+      gated: true
+      reason_codes: [state_forbid_odt]
+      description: "Block operations when ODT_DISABLE is active via exclusions_by_odt_state."
+    - name: state_forbid_cache
+      category: state_forbid
+      gated: true
+      reason_codes: [state_forbid_cache]
+      description: "Block operations during cache states via exclusions_by_cache_state."
+    - name: addr_dep
+      category: addr_dep
+      gated: true
+      reason_codes: [epr_dep]
+      description: "Address-dependent rules via EPR callback (check_epr). See constraints.epr.subcodes for details."
+
+phase_conditional: {}
+  # to be autofilled (아래는 예시)
+  # ERASE.CORE_BUSY:
+  #   op_name1: 0.01
+  #   op_name2: 0.01
+  #   ...
+
+# CSV export options (pattern_export)
+pattern_export:
+  # When true, exclude ERASE/PROGRAM leftovers resumed via RESUME chain
+  # from operation_sequence_*.csv (PRD §5.5, line 366).
+  skip_resume_chained_ops: true
+  # ERASE.END:
+  #   op_name1: 0.01
+  #   op_name2: 0.01
+  #   ...
+phase_conditional_overrides:
+  # op_base->value overrides for all op_states
+  global:
+    # 4KB_Page_Read_confirm_FWSLC: 0.0
+    # 4KB_Page_Read_confirm_AESLC_AARV: 0.0
+    # 4KB_Page_Read_confirm_AESLC: 0.0
+    # 4KB_Page_Read_confirm_AESLC_Fast_tR_AARV: 0.0
+    # 4KB_Page_Read_confirm_AESLC_Fast_tR: 0.0
+    # 4KB_Page_Read_confirm_CSB_AARV: 0.0
+    # 4KB_Page_Read_confirm_CSB: 0.0
+    # 4KB_Page_Read_confirm_CSB_Fast_tR_AARV: 0.0
+    # 4KB_Page_Read_confirm_CSB_Fast_tR: 0.0
+    # 4KB_Page_Read_confirm_LSB_AARV: 0.0
+    # 4KB_Page_Read_confirm_LSB: 0.0
+    # 4KB_Page_Read_confirm_LSB_Fast_tR_AARV: 0.0
+    # 4KB_Page_Read_confirm_LSB_Fast_tR: 0.0
+    # 4KB_Page_Read_confirm_MSB_AARV: 0.0
+    # 4KB_Page_Read_confirm_MSB: 0.0
+    # 4KB_Page_Read_confirm_MSB_Fast_tR_AARV: 0.0
+    # 4KB_Page_Read_confirm_MSB_Fast_tR: 0.0
+    # 4KB_Page_Read_confirm_SLC_AARV: 0.0
+    # 4KB_Page_Read_confirm_SLC: 0.0
+    # 4KB_Page_Read_confirm_SLC_Fast_tR_AARV: 0.0
+    # 4KB_Page_Read_confirm_SLC_Fast_tR: 0.0
+    All_WL_Dummy_Program: 0.0
+    All_WL_Dummy_Program_Multi_Plane: 0.0
+    # Auto_Read_by_38h_Cmd_Target_Level: 0.0
+    # Auto_Read_by_39h_Cmd_LUN_Level: 0.0
+    # Auto_Read_by_FDh_Cmd_LUN_Level: 0.0
+    Block_Erase_TLC: 0.0
+    Block_Erase_AESLC: 0.0
+    # Block_Erase_SLC: 0.0
+    Block_Erase_Multi_Plane_Legacy_TLC: 0.0
+    Block_Erase_Multi_Plane_Legacy_AESLC: 0.0
+    Block_Erase_Multi_Plane_Legacy_SLC: 0.0
+    Block_Erase_Multi_Plane_ONFI_TLC: 0.0
+    Block_Erase_Multi_Plane_ONFI_AESLC: 0.0
+    Block_Erase_Multi_Plane_ONFI_SLC: 0.0
+    Cache_Program_A0SLC: 0.0
+    Cache_Program_ACSLC: 0.0
+    Cache_Program_AESLC: 0.0
+    # Cache_Program_SLC: 0.0
+    Cache_Program_MSB: 0.0
+    Cache_Program_Multi_Plane_Legacy_A0SLC: 0.0
+    Cache_Program_Multi_Plane_Legacy_ACSLC: 0.0
+    Cache_Program_Multi_Plane_Legacy_AESLC: 0.0
+    Cache_Program_Multi_Plane_Legacy_SLC: 0.0
+    Cache_Program_Multi_Plane_Legacy_MSB: 0.0
+    Cache_Program_Multi_Plane_ONFI_A0SLC: 0.0
+    Cache_Program_Multi_Plane_ONFI_ACSLC: 0.0
+    Cache_Program_Multi_Plane_ONFI_AESLC: 0.0
+    Cache_Program_Multi_Plane_ONFI_SLC: 0.0
+    Cache_Program_Multi_Plane_ONFI_MSB: 0.0
+    Change_Read_Column_Random_Data_Output: 0.0
+    Change_Row_Address: 0.0
+    Change_Write_Column: 0.0
+    Copyback_Program_A0SLC: 0.0
+    Copyback_Program_ACSLC: 0.0
+    Copyback_Program_AESLC: 0.0
+    Copyback_Program_SLC: 0.0
+    Copyback_Program_Multi_Plane_A0SLC_Legacy: 0.0
+    Copyback_Program_Multi_Plane_A0SLC_ONFI: 0.0
+    Copyback_Program_Multi_Plane_ACSLC_Legacy: 0.0
+    Copyback_Program_Multi_Plane_ACSLC_ONFI: 0.0
+    Copyback_Program_Multi_Plane_AESLC_Legacy: 0.0
+    Copyback_Program_Multi_Plane_AESLC_ONFI: 0.0
+    Copyback_Program_Multi_Plane_SLC_Legacy: 0.0
+    Copyback_Program_Multi_Plane_SLC_ONFI: 0.0
+    Copyback_Read_SLC: 0.0
+    Copyback_Read_AESLC: 0.0
+    Copyback_Read_CSB: 0.0
+    Copyback_Read_LSB: 0.0
+    Copyback_Read_MSB: 0.0
+    Copyback_Read_Multi_Plane_ONFI_AESLC: 0.0
+    Copyback_Read_Multi_Plane_ONFI_SLC: 0.0
+    Copyback_Read_Multi_Plane_ONFI_CSB: 0.0
+    Copyback_Read_Multi_Plane_ONFI_LSB: 0.0
+    Copyback_Read_Multi_Plane_ONFI_MSB: 0.0
+    Data_Out_Termination: 0.0
+    Data_transfer_to_cache_for_1st_Page_TLC: 0.0
+    Data_transfer_to_cache_for_2nd_Page_TLC: 0.0
+    Data_transfer_to_cache_for_3rd_Page_TLC: 0.0
+    # DCC_training: 0.0
+    # Delay: 0.0
+    # Device_Identification_Table_Read: 0.0
+    Disable_Cache_PGM_Flag: 0.0
+    DSL_Vth_Check: 0.0
+    DSL_Vth_Check_Multi_Plane: 0.0
+    Enhanced_Random_Data_Output_Primary: 0.0
+    Enhanced_Random_Data_Output_Secondary: 0.0
+    Enhanced_Random_Data_Output_4K_Secondary: 0.0
+    Erase_Suspend_Reset: 0.0
+    # Get_Parameter: 0.0
+    ODT_Reenable: 0.0
+    One_Shot_Copyback_Program_LSB: 0.0
+    One_Shot_Copyback_Program_Multi_Plane_CSB: 0.0
+    One_Shot_PGM_Execution_MSB: 0.0
+    One_Shot_PGM_Multi_Plane_CSB: 0.0
+    One_Shot_PGM_Multi_Plane_CSB_Legacy: 0.0
+    One_Shot_PGM_Multi_Plane_LSB: 0.0
+    One_Shot_PGM_Multi_Plane_MSB: 0.0
+    One_Shot_PGM_Multi_Plane_MSB_23h: 0.0
+    Erase_Resume: 0.0
+    # Get_Features: 0.0
+    # Get_Features_LUN_Level: 0.0
+    # LUN_Status_Read_for_LUN0: 0.0
+    # LUN_Status_Read_for_LUN1: 0.0
+    LUN_Status_Read_for_LUN2: 0.0
+    LUN_Status_Read_for_LUN3: 0.0
+    ODT_Disable: 0.0
+    One_Shot_Copyback_Program_CSB: 0.0
+    One_Shot_Copyback_Program_Execution_MSB: 0.0
+    One_Shot_Copyback_Program_Multi_Plane_Execution_MSB: 0.0
+    One_Shot_Copyback_Program_Multi_Plane_LSB: 0.0
+    One_Shot_PGM_CSB: 0.0
+    # One_Shot_PGM_LSB: 0.0
+    One_Shot_PGM_MSB: 0.0
+    One_Shot_PGM_MSB_23h: 0.0
+    One_Shot_PGM_Multi_Plane_Execution_MSB: 0.0
+    One_Shot_PGM_Multi_Plane_Execution_MSB_Legacy: 0.0
+    One_Shot_PGM_Multi_Plane_LSB_Legacy: 0.0
+    One_Shot_PGM_Multi_Plane_MSB_Legacy: 0.0
+    One_Shot_PGM_Multi_Plane_MSB_23h_Legacy: 0.0
+    Page_Program_A0SLC: 0.0
+    Page_Program_ACSLC: 0.0
+    Page_Program_AESLC: 0.0
+    # Page_Program_SLC: 0.0
+    Page_Program_Multi_Plane_Legacy_A0SLC: 0.0
+    Page_Program_Multi_Plane_Legacy_ACSLC: 0.0
+    Page_Program_Multi_Plane_Legacy_AESLC: 0.0
+    Page_Program_Multi_Plane_Legacy_SLC: 0.0
+    Read_write_conflict_Fire_N_Forget_CSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_CSB: 0.0
+    Read_write_conflict_Fire_N_Forget_LSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_LSB: 0.0
+    Read_write_conflict_Fire_N_Forget_MSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_MSB: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_CSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_CSB: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_LSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_LSB: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_MSB_AARV: 0.0
+    Read_write_conflict_Fire_N_Forget_Multi_Plane_MSB: 0.0
+    Reset_LUN: 0.0
+    # Set_Features: 0.0
+    # Set_Features_LUN_Level: 0.0
+    # Set_Parameter: 0.0
+    # Soft_Read_AESLC: 0.0
+    # Soft_Read_CSB: 0.0
+    # Soft_Read_LSB: 0.0
+    # Soft_Read_MSB: 0.0
+    Soft_Read_Multi_Plane_AESLC: 0.0
+    Soft_Read_Multi_Plane_CSB: 0.0
+    Soft_Read_Multi_Plane_LSB: 0.0
+    Soft_Read_Multi_Plane_MSB: 0.0
+    Soft_Read_Multi_Plane_SLC: 0.0
+    # Soft_Read_SLC: 0.0
+    Super_Reset: 0.0
+    Synchronous_Reset: 0.0
+    # Temperature_Sensor_Fast_mode: 0.0
+    # Temperature_Sensor_Slow_mode: 0.0
+    VPP_Parameter_Read_Target_Level: 0.0
+    Write_Protect_Operation: 0.0
+    # Write_training_din: 0.0
+    # Write_training_dout: 0.0
+    # ZQ_Calibration_Long: 0.0
+    # ZQ_Calibration_Short: 0.0
+    # Plane_Level_Page_Read_MSB_AARV: 0.0
+    # Plane_Level_Page_Read_SLC_AARV: 0.0
+    Plane_Level_Read_Column_Enhanced: 0.0
+    Progressive_Suspend: 0.0
+    # Read_AESLC: 0.0
+    Read_Cache_Random_AESLC_AARV: 0.0
+    Read_Cache_Random_CSB_AARV: 0.0
+    Read_Cache_Random_CSB_Fast_tR_AARV: 0.0
+    # Read_CSB_AARV: 0.0
+    Page_Program_Multi_Plane_ONFI_A0SLC: 0.0
+    Page_Program_Multi_Plane_ONFI_ACSLC: 0.0
+    Page_Program_Multi_Plane_ONFI_AESLC: 0.0
+    Page_Program_Multi_Plane_ONFI_SLC: 0.0
+    # Plane_Level_4KB_Page_Read_AESLC: 0.0
+    # Plane_Level_4KB_Page_Read_AESLC_AARV: 0.0
+    # Plane_Level_4KB_Page_Read_AESLC_Fast_tR: 0.0
+    # Plane_Level_4KB_Page_Read_CSB_AARV: 0.0
+    # Plane_Level_4KB_Page_Read_CSB: 0.0
+    # Plane_Level_4KB_Page_Read_CSB_Fast_tR: 0.0
+    # Plane_Level_4KB_Page_Read_LSB_AARV: 0.0
+    # Plane_Level_4KB_Page_Read_LSB: 0.0
+    # Plane_Level_4KB_Page_Read_LSB_Fast_tR: 0.0
+    # Plane_Level_4KB_Page_Read_MSB_AARV: 0.0
+    # Plane_Level_4KB_Page_Read_MSB: 0.0
+    # Plane_Level_4KB_Page_Read_MSB_Fast_tR: 0.0
+    # Plane_Level_4KB_Page_Read_SLC_AARV: 0.0
+    # Plane_Level_4KB_Page_Read_SLC: 0.0
+    # Plane_Level_4KB_Page_Read_SLC_Fast_tR: 0.0
+    Plane_Level_Cache_Read_AESLC_AARV: 0.0
+    Plane_Level_Cache_Read_AESLC: 0.0
+    Plane_Level_Cache_Read_AESLC_Fast_tR: 0.0
+    Plane_Level_Cache_Read_CSB_AARV: 0.0
+    Plane_Level_Cache_Read_CSB: 0.0
+    Plane_Level_Cache_Read_CSB_Fast_tR: 0.0
+    Plane_Level_Cache_Read_End: 0.0
+    Plane_Level_Cache_Read_LSB_AARV: 0.0
+    Plane_Level_Cache_Read_LSB: 0.0
+    Plane_Level_Cache_Read_LSB_Fast_tR: 0.0
+    Plane_Level_Cache_Read_MSB_AARV: 0.0
+    Plane_Level_Cache_Read_MSB: 0.0
+    Plane_Level_Cache_Read_MSB_Fast_tR: 0.0
+    Plane_Level_Cache_Read_SLC_AARV: 0.0
+    Plane_Level_Cache_Read_SLC: 0.0
+    Plane_Level_Cache_Read_SLC_Fast_tR: 0.0
+    # Plane_Level_Page_Read_AESLC_AARV: 0.0
+    # Plane_Level_Page_Read_AESLC: 0.0
+    # Plane_Level_Page_Read_CSB_AARV: 0.0
+    # Plane_Level_Page_Read_CSB: 0.0
+    # Plane_Level_Page_Read_CSB_Fast_tR: 0.0
+    # Plane_Level_Page_Read_LSB_AARV: 0.0
+    # Plane_Level_Page_Read_LSB: 0.0
+    # Plane_Level_Page_Read_LSB_Fast_tR: 0.0
+    # Plane_Level_Page_Read_MSB: 0.0
+    # Plane_Level_Page_Read_MSB_Fast_tR: 0.0
+    # Plane_Level_Page_Read_SLC: 0.0
+    # Plane_Level_Set_Parameter: 0.0
+    # Program_Resume: 0.0
+    # Program_Suspend_Reset: 0.0
+    # Read_AESLC_AARV: 0.0
+    Read_Cache_End: 0.0
+    Read_Cache_Random_AESLC: 0.0
+    Read_Cache_Random_CSB: 0.0
+    Read_Cache_Random_CSB_Fast_tR: 0.0
+    # Read_CSB: 0.0
+    Read_Cache_Random_MSB_Fast_tR_AARV: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_AESLC_AARV: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_CSB_AARV: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_LSB_AARV: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_MSB_AARV: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_SLC_AARV: 0.0
+    Read_Cache_Random_SLC_AARV: 0.0
+    Read_Cache_Sequential: 0.0
+    # Read_CSB_Fast_tR: 0.0
+    # Read_FWSLC: 0.0
+    # Read_ID_JEDEC_Manufacturer_ID: 0.0
+    # Read_LSB: 0.0
+    # Read_LSB_Fast_tR: 0.0
+    # Read_MSB: 0.0
+    # Read_MSB_Fast_tR: 0.0
+    Read_Multi_Plane_ONFI_AESLC: 0.0
+    Read_Multi_Plane_ONFI_AESLC_AARV: 0.0
+    Read_Multi_Plane_ONFI_FWSLC: 0.0
+    Read_Multi_Plane_ONFI_SLC: 0.0
+    Read_Multi_Plane_ONFI_SLC_AARV: 0.0
+    Read_Multi_Plane_ONFI_CSB: 0.0
+    Read_Multi_Plane_ONFI_CSB_AARV: 0.0
+    Read_Multi_Plane_ONFI_CSB_Fast_tR: 0.0
+    Read_Multi_Plane_ONFI_LSB: 0.0
+    Read_Multi_Plane_ONFI_LSB_AARV: 0.0
+    Read_Multi_Plane_ONFI_LSB_Fast_tR: 0.0
+    Read_Multi_Plane_ONFI_MSB: 0.0
+    Read_Multi_Plane_ONFI_MSB_AARV: 0.0
+    Read_Multi_Plane_ONFI_MSB_Fast_tR: 0.0
+    # Read_SLC_AARV: 0.0
+    # Read_Status_Enhanced_70h: 0.0
+    # Read_Status_Enhanced_71h: 0.0
+    # Read_Status_Enhanced_72h: 0.0
+    # Read_Status_Enhanced_78h: 0.0
+    # Read_Status_Enhanced_7Ah: 0.0
+    # Read_Status_Enhanced_7Bh: 0.0
+    # Read_Status_Enhanced_7Ch: 0.0
+    # Read_Status_Enhanced_7Dh: 0.0
+    # Read_Status_Enhanced_7Eh: 0.0
+    # Read_training: 0.0
+    Read_Cache_Random_FWSLC: 0.0
+    Read_Cache_Random_LSB_AARV: 0.0
+    Read_Cache_Random_LSB: 0.0
+    Read_Cache_Random_LSB_Fast_tR_AARV: 0.0
+    Read_Cache_Random_LSB_Fast_tR: 0.0
+    Read_Cache_Random_MSB_AARV: 0.0
+    Read_Cache_Random_MSB: 0.0
+    Read_Cache_Random_MSB_Fast_tR: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_AESLC: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_CSB: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_CSB_Fast_tR: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_FWSLC: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_LSB: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_LSB_Fast_tR: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_MSB: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_MSB_Fast_tR: 0.0
+    Read_Cache_Random_Multi_Plane_ONFI_SLC: 0.0
+    Read_Cache_Random_SLC: 0.0
+    # Read_CSB_Fast_tR_AARV: 0.0
+    Read_Dout_Resume_After_tR: 0.0
+    # Read_ID_JEDEC: 0.0
+    # Read_LSB_AARV: 0.0
+    # Read_LSB_Fast_tR_AARV: 0.0
+    # Read_MSB_AARV: 0.0
+    # Read_MSB_Fast_tR_AARV: 0.0
+    # Read_SLC: 0.0
+
+
+    ETC: 0.0
+    # ERASE: 0.0
+    DSL_VTH_CHECK: 0.0
+    PROGRAM_SLC: 0.0
+    ALLWL_PROGRAM: 0.0
+    # CACHE_PROGRAM_SLC: 0.0
+    ONESHOT_PROGRAM_LSB: 0.0
+    ONESHOT_PROGRAM_CSB: 0.0
+    ONESHOT_PROGRAM_MSB: 0.0
+    ONESHOT_PROGRAM_EXEC_MSB: 0.0
+    ONESHOT_PROGRAM_MSB_23H: 0.0
+    ONESHOT_CACHE_PROGRAM: 0.0
+    TRANSFER_TO_CACHE_LSB: 0.0
+    TRANSFER_TO_CACHE_CSB: 0.0
+    TRANSFER_TO_CACHE_MSB: 0.0
+    READ: 0.0
+    RECOVERY_RD: 0.0
+    READ4K: 0.0
+    CACHE_READ: 0.0
+    CACHE_READ_END: 0.0
+    PLANE_READ: 0.0
+    PLANE_READ4K: 0.0
+    PLANE_CACHE_READ: 0.0
+    PLANE_CACHE_READ_END: 0.0
+    COPYBACK_READ: 0.0
+    COPYBACK_PROGRAM_SLC: 0.0
+    ONESHOT_COPYBACK_PROGRAM_LSB: 0.0
+    ONESHOT_COPYBACK_PROGRAM_CSB: 0.0
+    ONESHOT_COPYBACK_PROGRAM_MSB: 0.0
+    ONESHOT_COPYBACK_PROGRAM_EXEC_MSB: 0.0
+    DOUT: 0.0
+    DOUT4K: 0.0
+    DATAIN: 0.0
+    SR: 0.0
+    SR_ADD: 0.0
+    CAMREAD: 0.0
+    CAMREAD_LUN: 0.0
+    ERASE_SUSPEND: 0.0
+    ERASE_RESUME: 0.0
+    # PROGRAM_SUSPEND: 0.0
+    # PROGRAM_RESUME: 0.0
+    TRAINING: 0.0
+    READID: 0.0
+    SETPARA: 0.0
+    GETPARA: 0.0
+    PLANE_SETPARA: 0.0
+    SETFEATURE: 0.0
+    GETFEATURE: 0.0
+    SETFEATURE_LUN: 0.0
+    GETFEATURE_LUN: 0.0
+    RESET: 0.0
+    RESET_LUN: 0.0
+    TEMPSENSOR: 0.0
+    ZQCAL: 0.0
+    ODTDISABLE: 0.0
+    ODTENABLE: 0.0
+    NOP: 0.0
+
+    # Block_Erase_SLC: 0.1
+    # Block_Erase_TLC: 0.1
+    # Page_Program_SLC: 0.5
+    # One_Shot_PGM_LSB: 0.1 
+    # One_Shot_PGM_CSB: 0.0 
+    # One_Shot_PGM_MSB: 0.0 
+    # One_Shot_PGM_MSB_23h: 0.0 
+    # Read_Status_Enhanced_70h: 0.1
+    # Read_Status_Enhanced_7Ch: 0.1
+    # Read_Status_Enhanced_78h: 0.1
+    ERASE: 0.05
+    # ERASE_SUSPEND: 0.0
+    # ERASE_RESUME: 0.1
+    PROGRAM_SUSPEND: 0.0
+    PROGRAM_RESUME: 0.1
+
+    # Read_SLC: 0.1
+    # Read_LSB: 0.1
+    # Read_CSB: 0.1
+    # Read_MSB: 0.1
+
+
+
+  # global:
+  #   RESET: 0.0001
+  #   RESET_LUN: 0.0001
+  #   ERASE_SUSPEND: 0.0001
+  #   PROGRAM_SUSPEND: 0.0001
+  #   READ: 0.01
+  #   READ4K: 0.01
+  #   PLANE_READ: 0.05
+  #   PLANE_READ4K: 0.05
+
+  # READ.DATA_OUT:
+  #   DOUT: 1
+  # READ.END:
+  #   DOUT: 1
+  # READ4K.DATA_OUT:
+  #   DOUT: 1
+  # READ4K.END:
+  #   DOUT: 1
+  # PLANE_READ.DATA_OUT:
+  #   DOUT: 1
+  # PLANE_READ.END:
+  #   DOUT: 1
+  # PLANE_READ4K.DATA_OUT:
+  #   DOUT: 1
+  # PLANE_READ4K.END:
+  #   DOUT: 1
+  # CACHE_READ.DATA_OUT:
+  #   DOUT: 1
+  # CACHE_READ.END:
+  #   CACHE_READ_END: 1
+  #   DOUT: 1
+  # PLANE_CACHE_READ.DATA_OUT:
+  #   DOUT: 1
+  # PLANE_CACHE_READ.END:
+  #   DOUT: 1
+  # COPYBACK_READ.DATA_OUT:
+  #   DOUT: 1
+  # COPBYBACK_READ.END:
+  #   DOUT: 1
+  # RECOVERY_RD.DATA_OUT:
+  #   DOUT: 1
+  # RECOVERY_RD.END:
+  #   DOUT: 1
+
+  # DEFAULT:
+
+    # ERASE_SUSPEND: 0.0
+    # ERASE_RESUME: 0.0
+    # PROGRAM_SUSPEND: 0.0
+    # PROGRAM_RESUME: 0.0
+  
+  ERASE.CORE_BUSY:
+    NOP: 0.5
+    # ERASE_SUSPEND: 0.1
+  PROGRAM_SLC.CORE_BUSY:
+    NOP: 0.5
+    # PROGRAM_SUSPEND: 0.1
+  CACHE_PROGRAM_SLC.CORE_BUSY:
+    NOP: 0.5
+    PROGRAM_SUSPEND: 0.1
+  ONESHOT_PROGRAM_MSB_23H.CORE_BUSY:
+    NOP: 0.5
+    PROGRAM_SUSPEND: 0.1
+  # ONESHOT_PROGRAM_EXEC_MSB.CORE_BUSY:
+  #   NOP: 0.5
+  #   PROGRAM_SUSPEND: 0.1
+  # op_base->value overrides for specific op_states
+  # ERASE.CORE_BUSY:
+  #   op_name1: 0.01
+  #   op_name2: 0.01
+  #   ...
